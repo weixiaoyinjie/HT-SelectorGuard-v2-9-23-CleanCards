@@ -1,4 +1,4 @@
-name: Build HT SelectorGuard v2.9.23 OneLineVenue CleanCards Maven Retry Fix
+name: Build HT SelectorGuard v2.9.23 CleanCards Test and Maven Fix
 
 on:
   workflow_dispatch:
@@ -187,6 +187,24 @@ jobs:
             (yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null) || true
             "$SDKMANAGER" --sdk_root="$SDK_DIR" --install 'platforms;android-35' 'build-tools;35.0.0'
           fi
+      - name: Update legacy venue display regression assertion for v2.9.23
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTEST'
+          from pathlib import Path
+          p = Path('tests/recent_split_v290.test.js')
+          s = p.read_text(encoding='utf-8')
+          old = "assert(plain(ht).includes('主 0/0(1)')&&plain(ft).includes('主 3/2(2)'));"
+          new = 'const htVenue=plain(vm.runInContext("compactVenue(rows,\'half\')",c)),ftVenue=plain(vm.runInContext("compactVenue(rows,\'full\')",c));\nassert.equal(htVenue,\'主2场 0进0失(1有效) 0/1/0 客1场 0进1失 0/0/1\');\nassert.equal(ftVenue,\'主2场 3进2失 1/0/1 客1场 1进1失 0/1/0\');\nassert(plain(ht).includes(htVenue)&&plain(ft).includes(ftVenue));\nassert(!ht.includes(\'Tunisia · Ligue 1 · 赛季 2026 · ID 123\'));'
+          if s.count(old) == 1:
+              p.write_text(s.replace(old, new, 1), encoding='utf-8')
+              print('Updated legacy venue format assertion; HT/FT and missing-score checks retained.')
+          elif new in s:
+              print('Venue display assertions already updated.')
+          else:
+              raise SystemExit('Unexpected legacy test content: refusing to skip or weaken the test.')
+          PYTEST
       - name: Test multi-match OCR, existing algorithms and 44mm payload
         shell: bash
         run: |
